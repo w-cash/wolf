@@ -3272,12 +3272,12 @@ where
                     // miner doesn't waste any effort extending the shorter chain. Otherwise, loop
                     // around to build a template for the new tip from the state and the mempool.
                     if wcash_aux.is_none() {
-                    if let Some(template) = self
-                        .precomputed_block_template(client_long_poll_id, long_poll_started)
-                        .await
-                    {
-                        return Ok(self.served_block_template(template));
-                    }
+                        if let Some(template) = self
+                            .precomputed_block_template(client_long_poll_id, long_poll_started)
+                            .await
+                        {
+                            return Ok(self.served_block_template(template));
+                        }
                     }
                 }
 

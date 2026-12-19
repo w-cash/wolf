@@ -542,20 +542,50 @@ async fn committed_duplicate_gossip_admission_is_global_and_retryable() {
         .is_err());
 }
 
-/// Carrier insertion must preserve aggregate NU7 fee rounding and parent-dependent
-/// reissuance, including the cache key that separates different parent reserves.
+/// Historical NU7 coverage uses an explicitly pre-NU8 test schedule rather than
+/// treating a far-future Mainnet height as NU7 after NU8 was assigned.
 #[test]
 fn nu7_aux_preserves_nonzero_aggregate_fees_and_parent_nsm_context() {
+    use zebra_chain::parameters::testnet::{ConfiguredActivationHeights, RegtestParameters};
+    let net = Network::new_regtest(RegtestParameters {
+        activation_heights: ConfiguredActivationHeights {
+            nu6_3: Some(1),
+            nu7: Some(10),
+            ..Default::default()
+        },
+        nsm_reissuance_height: Some(Height(12)),
+        ..Default::default()
+    });
+    assert_aggregate_fees_and_parent_nsm_context(net, Height(12), NetworkUpgrade::Nu7, 0x7719_0ad9);
+}
+
+/// The real Mainnet reissuance height is now in NU8. Private coinbases must use
+/// the NU8 branch while retaining the established V6 carrier and aggregate fees.
+#[test]
+fn nu8_aux_preserves_nonzero_aggregate_fees_and_parent_nsm_context() {
+    assert_aggregate_fees_and_parent_nsm_context(
+        Network::Mainnet,
+        Height(8_939_664),
+        NetworkUpgrade::Nu8,
+        0x42e1_3092,
+    );
+}
+
+fn assert_aggregate_fees_and_parent_nsm_context(
+    net: Network,
+    height: Height,
+    upgrade: NetworkUpgrade,
+    expected_branch: u32,
+) {
     use zebra_chain::{
         parameters::subsidy::{block_subsidy_with_parent_nsm_value_balance, miner_subsidy},
         transaction::{UnminedTx, VerifiedUnminedTx},
         transparent::OutPoint,
     };
 
-    let net = Network::Mainnet;
-    let height = Height(8_939_664);
     assert_eq!(net.nsm_reissuance_height(), Some(height));
-    let miner = configured_miner(&net);
+    assert_eq!(NetworkUpgrade::current(&net, height), upgrade);
+    let miner = configured_miner(&net).for_wcash_aux();
     let cache = CoinbaseCache::default();
     let mut retained_templates = Vec::new();
     // Both gross totals collect 8,001 zats, but require distinct gross-fee cache keys.
@@ -567,7 +597,7 @@ fn nu7_aux_preserves_nonzero_aggregate_fees_and_parent_nsm_context() {
                     Amount::<NonNegative>::try_from(if tag == 1 { first_fee } else { 10_001 })
                         .unwrap();
                 let tx = Transaction::test_v6(
-                    NetworkUpgrade::Nu7,
+                    upgrade,
                     vec![Input::PrevOut {
                         outpoint: OutPoint {
                             hash: zebra_chain::transaction::Hash([tag; 32]),
@@ -653,8 +683,11 @@ fn nu7_aux_preserves_nonzero_aggregate_fees_and_parent_nsm_context() {
                 .unwrap();
             assert_eq!(
                 &extended.coinbase_txn.data.as_ref()[8..12],
-                &0x7719_0ad9u32.to_le_bytes()
+                &expected_branch.to_le_bytes()
             );
+            assert_eq!(before.version(), 6);
+            assert_eq!(before.network_upgrade(), Some(upgrade));
+            assert_eq!(after.network_upgrade(), Some(upgrade));
             // Both aggregate totals collect 8,001; per-transaction rounding fails at 20,002.
             assert_eq!(
                 original
