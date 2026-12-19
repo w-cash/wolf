@@ -686,20 +686,28 @@ mod wcash_auxpow_tests {
     #[test]
     fn parent_policy_tracks_mainnet_activation_and_disabled_profiles() {
         let mainnet = Network::new_wcash_mainnet_for_tests();
-        let activation = mainnet
+        let nu7 = mainnet
             .wcash_nu7_parent_activation_height()
             .map(|height| height.0);
-        assert_eq!(activation, Some(51_350));
+        let nu8 = mainnet
+            .wcash_nu8_parent_activation_height()
+            .map(|height| height.0);
+        assert_eq!(nu7, Some(51_350));
+        assert_eq!(nu8, Some(91_922));
         for (height, expected) in [
             (0, ParentCoinbaseRules::Legacy),
             (51_349, ParentCoinbaseRules::Legacy),
             (51_350, ParentCoinbaseRules::LegacyAndNu7),
             (51_351, ParentCoinbaseRules::LegacyAndNu7),
+            (91_921, ParentCoinbaseRules::LegacyAndNu7),
+            (91_922, ParentCoinbaseRules::LegacyAndNu7AndNu8),
+            (91_923, ParentCoinbaseRules::LegacyAndNu7AndNu8),
+            (91_921, ParentCoinbaseRules::LegacyAndNu7),
             (51_349, ParentCoinbaseRules::Legacy),
-            (Height::MAX.0, ParentCoinbaseRules::LegacyAndNu7),
+            (Height::MAX.0, ParentCoinbaseRules::LegacyAndNu7AndNu8),
         ] {
             assert_eq!(
-                ParentCoinbaseRules::for_candidate_height(height, activation),
+                ParentCoinbaseRules::for_candidate_height_with_nu8(height, nu7, nu8).unwrap(),
                 expected
             );
         }
@@ -711,14 +719,19 @@ mod wcash_auxpow_tests {
             Network::new_wcash_regtest(),
         ] {
             assert_eq!(network.wcash_nu7_parent_activation_height(), None);
-            for height in [0, 51_349, 51_350, 51_351, Height::MAX.0] {
+            assert_eq!(network.wcash_nu8_parent_activation_height(), None);
+            for height in [0, 51_349, 51_350, 51_351, 91_921, 91_922, Height::MAX.0] {
                 assert_eq!(
-                    ParentCoinbaseRules::for_candidate_height(
+                    ParentCoinbaseRules::for_candidate_height_with_nu8(
                         height,
                         network
                             .wcash_nu7_parent_activation_height()
-                            .map(|height| height.0)
-                    ),
+                            .map(|height| height.0),
+                        network
+                            .wcash_nu8_parent_activation_height()
+                            .map(|height| height.0),
+                    )
+                    .unwrap(),
                     ParentCoinbaseRules::Legacy
                 );
             }

@@ -1,0 +1,4 @@
+project: zebra-consensus
+kind: breaking
+body: Propose Mainnet NU8 parent-proof support from Wcash child height 91922 for coordinated recovery, retaining existing Legacy and NU7 acceptance and leaving other networks disabled. Compatible validating nodes must adopt the release before promotion.
+time: 2026-12-19T15:00:00Z

@@ -13,8 +13,8 @@ adapter. Upstream parent types still support v7 non-coinbase transactions.
 
 Parsing does not establish a valid reward, parent-chain inclusion, proof of
 work or authorization by a Wcash candidate's parent policy. The new Wcash
-policy remains disabled on all shipped networks pending a separate coordinated
-activation release. See the [design](../docs/nu8-parent-policy-design.md).
+policy has a proposed fixed Mainnet boundary at child height 91,922, pending
+a coordinated activation release. See the [design](../docs/nu8-parent-policy-design.md).
 
 The [codec vectors](test-vectors/nu8-coinbase.json) use independently constructed
 v5/v6 wire bytes and Python standard-library digest calculations. They are

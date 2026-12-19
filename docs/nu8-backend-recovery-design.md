@@ -20,9 +20,10 @@ unchanged. Parent proposal validation must use the exact prepared bytes and
 independently agreed predecessor context.
 
 Every current template must have the branch required at its Zcash height and
-be authorized by the candidate Wcash child policy. The NU8 policy remains
-disabled until a coordinated activation release. Never infer authorization
-from parser support or the live parent tip alone. Preserve existing historical
+be authorized by the candidate Wcash child policy. The recovery candidate
+proposes Mainnet child height 91,922, with Testnet and Regtest disabled;
+promotion still requires coordinated validating-operator adoption. Never infer
+authorization from parser support or the live parent tip alone. Preserve existing historical
 job identifiers; new-policy jobs use the separate policy identifier.
 
 Use upstream 8 subsidy, miner-fee, NSM and funding-stream calculations with

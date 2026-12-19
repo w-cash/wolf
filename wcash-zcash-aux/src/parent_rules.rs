@@ -25,8 +25,8 @@ pub enum ParentCoinbaseRules {
     LegacyAndNu7,
     /// The unchanged legacy and NU7 domains plus NU8 v5/v6 parent coinbases.
     ///
-    /// No shipped network enables this policy until a separately reviewed,
-    /// fixed candidate-child-height activation is coordinated.
+    /// The Mainnet recovery candidate selects this policy at fixed child height
+    /// 91,922. Promotion requires validating-operator coordination.
     LegacyAndNu7AndNu8,
 }
 

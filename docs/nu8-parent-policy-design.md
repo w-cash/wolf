@@ -1,11 +1,13 @@
-# Dormant NU8 parent-proof compatibility
+# NU8 parent-proof recovery candidate
 
 Status: design for review, not an activated Mainnet release.
 
 The operator's 19 December 2026 request to restore ZecWec mining provides the
 scope for this repair. Implementation starts from Wolf
-`0b3ff1fd7bfa77ae959c55d4ea57d212c4de0cfa`. No public NU8 activation height is
-selected. No production service, funds, accounting data or wallet is changed.
+`0b3ff1fd7bfa77ae959c55d4ea57d212c4de0cfa`. The reviewed dormant compatibility
+stage is followed here by a **local release proposal** for Mainnet child height
+91,922. This does not authorize deployment or claim operator adoption. No
+production service, funds, accounting data or wallet is changed.
 
 ## Failure and upstream contract
 
@@ -38,9 +40,9 @@ No version, branch, proof-of-work, payout or parent-context check is bypassed.
    retains the current acceptance set at every height. Node and backend derive
    their policies from the same deterministic Wcash network/candidate context.
    Do not use the live Zcash tip, clock or a production runtime override.
-4. Leave the shipped NU8 boundary disabled on every network in this development
-   change. Exercise synthetic child heights only through tests. A later reviewed
-   release needs a fixed coordinated Mainnet boundary and operator adoption.
+4. Set only Mainnet's proposed fixed NU8 boundary to 91,922. Testnet and Regtest
+   remain disabled. Review and coordinated validating-operator adoption must
+   precede promotion; the source constant is not deployment evidence.
 5. Preserve existing job IDs for existing policies. Bind the new policy into new
    jobs with its own versioned job-policy domain. Retained jobs retain their
    original rules and historical candidate height through replay and reorgs.
@@ -75,7 +77,27 @@ authenticated upstream Rust sources and licenses byte-for-byte.
 ## Deployment gate
 
 Parent-node state backups must precede the separate Zebra v29-to-v30 migration.
-Do not select a Mainnet NU8 activation from the stale local WEC height 91,921.
-Verify network state, agree on the boundary and coordinate validating operators
-before an activation release. Updating this pool alone can create rejected WEC
-blocks. No dormant parser test or upgraded Zcash binary closes that rollout gate.
+The proposed boundary is 91,922 because the reachable pool, seed and standby
+nodes were independently observed at the same verified 91,921 tip:
+`024d6377cbd4ab38105c21eb5ed2211496df2b6e5e72863f21fcf5ecfe0958dc`.
+Current NU8 parent work cannot create a merged job for an earlier-policy child;
+choosing a later boundary leaves an intervening-height bridge deadlock unless
+legitimate historical-domain work first advances WEC.
+
+Before promotion, repeat read-only identity and tip checks on every reachable
+validating role. Expect Wcash Mainnet genesis
+`5bae12c8662a577b04ce1591af1a137c128f0cb51018a5f1622d861d1bb6fc48`,
+height 91,921 and the exact common hash above. If any role has advanced or
+diverged, halt the proposed rollout and verify the complete canonical blocks
+before reconsidering the boundary. This is a rollout precondition, not a new
+consensus checkpoint. Molepool's reported 91,922 accounting row lacks raw
+block/proof evidence and does not establish a rejection or canonical successor.
+
+Agree the boundary with validating operators and distribute compatible WEC
+validation before issuing new-policy jobs. Any validating host still
+inaccessible is an explicit coordination/adoption gap; absence of contact is
+not approval. Updating only this pool can create rejected WEC blocks. Complete
+matching-parent proposal qualification and genuine solved NU8 vectors remain
+promotion gates. Preserve all old blocks, wallet/accounting epochs, destinations,
+journals and held signed-payment reserves; do not reset or rescan routine wallet
+history to perform this upgrade. ZEC payouts remain manual.

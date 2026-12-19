@@ -50,9 +50,19 @@ fn official_nu7_parent_support_is_mainnet_height_bound() {
 }
 
 #[test]
-fn nu8_parent_capability_is_disabled_on_every_shipped_network() {
+fn official_nu8_parent_support_is_mainnet_height_bound() {
+    let mainnet = Network::new_wcash_mainnet_for_tests();
+    assert_eq!(
+        mainnet.wcash_nu8_parent_activation_height(),
+        Some(Height(91_922))
+    );
+    assert_eq!(
+        Network::try_new_wcash_mainnet()
+            .expect("the production Mainnet anchor is frozen")
+            .wcash_nu8_parent_activation_height(),
+        Some(Height(91_922))
+    );
     for network in [
-        Network::new_wcash_mainnet_for_tests(),
         Network::Mainnet,
         Network::new_default_testnet(),
         Network::new_regtest(Default::default()),

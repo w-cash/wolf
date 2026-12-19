@@ -1,4 +1,4 @@
 project: zebra-chain
 kind: Added
-body: Add a separate dormant NU8 parent-proof activation accessor, disabled on every shipped network while preserving the existing NU7 boundary and Wcash transaction rules.
+body: Add a separate NU8 parent-proof activation accessor while preserving the existing NU7 boundary and Wcash transaction rules.
 time: 2026-12-19T13:00:00Z

@@ -339,12 +339,16 @@ mod tests {
                     ZebraCoinbaseVerifier.verify(&coinbase),
                     Ok(explicit.clone())
                 );
-                assert_eq!(
-                    ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7)
-                        .verify(&coinbase),
-                    Ok(explicit),
-                    "the new policy must not replace the frozen legacy parser"
-                );
+                for rules in [
+                    ParentCoinbaseRules::LegacyAndNu7,
+                    ParentCoinbaseRules::LegacyAndNu7AndNu8,
+                ] {
+                    assert_eq!(
+                        ZebraCoinbaseVerifierWithRules(rules).verify(&coinbase),
+                        Ok(explicit.clone()),
+                        "expanded policies must not replace the frozen legacy parser"
+                    );
+                }
             }
         }
     }
@@ -380,6 +384,12 @@ mod tests {
             assert!(ZebraCoinbaseVerifier.verify(&bytes).is_err());
             let verifier = ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7);
             let parsed = verifier.verify(&bytes).unwrap();
+            assert_eq!(
+                ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7AndNu8)
+                    .verify(&bytes),
+                Ok(parsed.clone()),
+                "NU8 activation must retain exact historical NU7 parsing and digests"
+            );
             assert!(parsed.miner_data().starts_with(b"nu7-fixture"));
             let mut trailing = bytes.clone();
             trailing.push(0);

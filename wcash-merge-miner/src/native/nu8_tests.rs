@@ -16,6 +16,38 @@ use super::{
 const NU8_HEIGHT: u32 = 3_685_000;
 
 #[test]
+fn mainnet_child_boundary_authorizes_current_nu8_work_and_reorgs_back() {
+    let mainnet = zebra_chain::parameters::Network::try_new_wcash_mainnet().unwrap();
+    for (child_height, authorized) in [
+        (91_921, false),
+        (91_922, true),
+        (91_923, true),
+        (91_921, false),
+    ] {
+        let rules = ParentCoinbaseRules::for_candidate_height_with_nu8(
+            child_height,
+            mainnet.wcash_nu7_parent_activation_height().map(u32::from),
+            mainnet.wcash_nu8_parent_activation_height().map(u32::from),
+        )
+        .unwrap();
+        for version in [5, 6] {
+            let (template, address) = fixture(NU8_HEIGHT + 1, 3_000_000_000, &[], version);
+            let result = prepare(template, &address, rules);
+            assert_eq!(
+                result.is_ok(),
+                authorized,
+                "candidate child height {child_height}, parent v{version}"
+            );
+            if !authorized {
+                assert!(
+                    matches!(result, Err(MinerError::InvalidParentTemplate(reason)) if reason.contains("NU8 parent work is not authorized"))
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn nu8_private_templates_require_explicit_child_policy_and_keep_v5_v6_carrier() {
     for height in [NU8_HEIGHT, NU8_HEIGHT + 1] {
         for version in [5, 6] {

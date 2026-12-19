@@ -1,4 +1,4 @@
 project: zebrad
 kind: Added
-body: Prepare the native merged-mining runtime for NU8 parent templates and selected v7 transactions, preserving the v5/v6 private coinbase carrier, exact winner replay and existing historical proof codecs. NU8 Wcash activation remains disabled.
+body: Prepare the native merged-mining runtime for NU8 parent templates and selected v7 transactions, preserving the v5/v6 private coinbase carrier, exact winner replay and existing historical proof codecs. The proposed Mainnet NU8 boundary is child height 91,922; promotion requires validating-operator coordination.
 time: 2026-12-19T13:00:00Z
