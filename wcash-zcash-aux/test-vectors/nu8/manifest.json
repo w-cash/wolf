@@ -1,0 +1,12 @@
+{
+  "all_requested_cases_completed": true,
+  "cases": [
+    "nu8-v6-dual",
+    "nu8-v6-wec-only"
+  ],
+  "complete": true,
+  "global_wall_clock_seconds": 120,
+  "max_nonces_per_case": 8,
+  "qualification": "genuine solved synthetic NU8 AuxPoW only; not a valid parent reward, canonical chain inclusion or full-state block acceptance",
+  "solver": "unchanged equihash0.3.0 Tromp200,9 single-thread implementation"
+}

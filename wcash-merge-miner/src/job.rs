@@ -26,6 +26,9 @@ const SOLUTION_COMPACT_SIZE: [u8; 3] = [0xfd, 0x40, 0x05];
 #[cfg(test)]
 #[path = "job/nu7_vectors.rs"]
 mod nu7_vectors;
+#[cfg(test)]
+#[path = "job/nu8_vectors.rs"]
+mod nu8_vectors;
 
 /// Exact compressed byte length of a Zcash Equihash `(200, 9)` solution.
 pub const EQUIHASH_SOLUTION_BYTES: usize = 1_344;
