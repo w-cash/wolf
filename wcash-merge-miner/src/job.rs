@@ -529,6 +529,12 @@ fn bind_parent_rules(
             hash.update(legacy_job_id);
             Ok(hash.finalize().into())
         }
+        ParentCoinbaseRules::LegacyAndNu7AndNu8 => {
+            let mut hash = Sha256::new();
+            hash.update(b"Wcash/ZcashAuxPoW/job/legacy-and-nu7-and-nu8/v1\0");
+            hash.update(legacy_job_id);
+            Ok(hash.finalize().into())
+        }
         _ => Err(MinerError::InvalidParentTemplate(
             "unsupported candidate Wcash parent-coinbase policy".to_string(),
         )),
@@ -538,6 +544,24 @@ fn bind_parent_rules(
 #[cfg(test)]
 mod tests {
     use wcash_zcash_aux::AuxPowError;
+
+    #[test]
+    fn each_parent_policy_binds_a_distinct_job_identity() {
+        let legacy_id = [0x42; 32];
+        assert_eq!(
+            bind_parent_rules(legacy_id, ParentCoinbaseRules::Legacy).unwrap(),
+            legacy_id
+        );
+        let nu7 = bind_parent_rules(legacy_id, ParentCoinbaseRules::LegacyAndNu7).unwrap();
+        let nu8 = bind_parent_rules(legacy_id, ParentCoinbaseRules::LegacyAndNu7AndNu8).unwrap();
+        assert_ne!(nu7, legacy_id);
+        assert_ne!(nu8, legacy_id);
+        assert_ne!(nu8, nu7);
+        assert_eq!(
+            nu8,
+            bind_parent_rules(legacy_id, ParentCoinbaseRules::LegacyAndNu7AndNu8).unwrap()
+        );
+    }
 
     use super::*;
 

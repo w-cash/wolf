@@ -256,12 +256,20 @@ pub fn wcash_auxpow_is_valid(
     // Parent-domain support is selected only from this candidate's child
     // consensus context. Mainnet's fixed child height governs this rule;
     // other profiles remain disabled.
-    let parent_rules = ParentCoinbaseRules::for_candidate_height(
+    let parent_rules = ParentCoinbaseRules::for_candidate_height_with_nu8(
         height.0,
         network
             .wcash_nu7_parent_activation_height()
             .map(|height| height.0),
-    );
+        network
+            .wcash_nu8_parent_activation_height()
+            .map(|height| height.0),
+    )
+    .map_err(|source| BlockError::InvalidWcashAuxPow {
+        height: *height,
+        hash: *hash,
+        source,
+    })?;
     proof
         .validate_with_parent_rules(hash.0, target, parent_rules)
         .map_err(|source| BlockError::InvalidWcashAuxPow {

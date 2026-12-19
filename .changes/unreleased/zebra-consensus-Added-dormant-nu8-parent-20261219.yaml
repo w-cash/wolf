@@ -1,0 +1,4 @@
+project: zebra-consensus
+kind: Added
+body: Prepare explicitly gated NU8 v5/v6 parent coinbase validation with isolated canonical upstream types and unchanged historical parent-proof acceptance; Mainnet activation remains unassigned.
+time: 2026-12-19T13:00:00Z

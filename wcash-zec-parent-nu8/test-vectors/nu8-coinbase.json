@@ -1,0 +1,20 @@
+[
+  {
+    "version": 5,
+    "branch_id": "42e13092",
+    "height": 3685000,
+    "transaction_id_raw": "c64b0b68b2d25eaddb5f8ea4bff5cd0f8f4ca3ab41d12424a7ec647b00b80d68",
+    "authorizing_data_digest_raw": "c80e676872d4f93708f04e4d5e657daa6a931127a26cf9de7fc162055f31016f",
+    "miner_data": "6e75382d66697874757265fabe6d6d828c9a504f6f9792169ae8c5751624ce48aa43476dd83ca2e481a01cdd5980b30100000007000000",
+    "classification": "constructed coinbase codec fixture; unsolved; not a valid parent reward"
+  },
+  {
+    "version": 6,
+    "branch_id": "42e13092",
+    "height": 3685000,
+    "transaction_id_raw": "9853f148d0a90516bad4f9cc3b9353969af3a2807555ab582a74d1afe884a1e5",
+    "authorizing_data_digest_raw": "02f76f5e9c9068666122e5af3f6a0986f33f7df29ec221cc6e9b3207620b2358",
+    "miner_data": "6e75382d66697874757265fabe6d6d828c9a504f6f9792169ae8c5751624ce48aa43476dd83ca2e481a01cdd5980b30100000007000000",
+    "classification": "constructed coinbase codec fixture; unsolved; not a valid parent reward"
+  }
+]

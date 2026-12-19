@@ -276,6 +276,15 @@ impl Network {
             .then_some(WCASH_MAINNET_NU7_PARENT_ACTIVATION_HEIGHT)
     }
 
+    /// The future Wcash child height enabling NU8 v5/v6 parent coinbases.
+    ///
+    /// No network activation is selected in this dormant compatibility release.
+    /// A separately reviewed, fixed boundary requires validating-operator
+    /// coordination; a live parent tip or runtime override cannot enable it.
+    pub fn wcash_nu8_parent_activation_height(&self) -> Option<Height> {
+        None
+    }
+
     /// Returns true when this network matches the monetary and consensus profile
     /// selected when `zebra-chain` was compiled.
     ///
