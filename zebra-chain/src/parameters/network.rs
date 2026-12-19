@@ -19,9 +19,12 @@ pub mod testnet;
 #[cfg(test)]
 mod tests;
 
-// Provisional child height for the unmerged Mainnet NU7 parent-policy proposal.
-// This is not a finalized public activation schedule.
+// Established Mainnet NU7 parent-policy boundary; preserve historical validation.
 const WCASH_MAINNET_NU7_PARENT_ACTIVATION_HEIGHT: Height = Height(51_350);
+
+// Proposed coordinated Mainnet recovery boundary. Deploy only after validating
+// operators agree on this release; see docs/nu8-parent-policy-design.md.
+const WCASH_MAINNET_NU8_PARENT_ACTIVATION_HEIGHT: Height = Height(91_922);
 
 // Mainnet temporary Orchard-disabling soft-fork height, shipped publicly in Zebra v4.5.3.
 // This is DISTINCT from the NU6.2 *activation* (re-enable) height (3_364_600, see
@@ -268,12 +271,22 @@ impl Network {
 
     /// The Wcash child height enabling official NU7 parent coinbases.
     ///
-    /// Mainnet height 51,350 is provisional in this unmerged proposal, not a
-    /// finalized public schedule. Other profiles remain disabled. This rule
+    /// Mainnet height 51,350 preserves the existing schedule. Other profiles
+    /// remain disabled. This rule
     /// never follows a live Zcash tip or an operator configuration knob.
     pub fn wcash_nu7_parent_activation_height(&self) -> Option<Height> {
         self.is_wcash_mainnet()
             .then_some(WCASH_MAINNET_NU7_PARENT_ACTIVATION_HEIGHT)
+    }
+
+    /// The Wcash child height enabling NU8 v5/v6 parent coinbases.
+    ///
+    /// Mainnet height 91,922 is the proposed coordinated recovery boundary.
+    /// Other profiles remain disabled. This is a fixed candidate-child rule,
+    /// never selected by a live parent tip, clock or runtime override.
+    pub fn wcash_nu8_parent_activation_height(&self) -> Option<Height> {
+        self.is_wcash_mainnet()
+            .then_some(WCASH_MAINNET_NU8_PARENT_ACTIVATION_HEIGHT)
     }
 
     /// Returns true when this network matches the monetary and consensus profile

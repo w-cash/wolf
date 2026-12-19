@@ -50,6 +50,30 @@ fn official_nu7_parent_support_is_mainnet_height_bound() {
 }
 
 #[test]
+fn official_nu8_parent_support_is_mainnet_height_bound() {
+    let mainnet = Network::new_wcash_mainnet_for_tests();
+    assert_eq!(
+        mainnet.wcash_nu8_parent_activation_height(),
+        Some(Height(91_922))
+    );
+    assert_eq!(
+        Network::try_new_wcash_mainnet()
+            .expect("the production Mainnet anchor is frozen")
+            .wcash_nu8_parent_activation_height(),
+        Some(Height(91_922))
+    );
+    for network in [
+        Network::Mainnet,
+        Network::new_default_testnet(),
+        Network::new_regtest(Default::default()),
+        Network::new_wcash_testnet(),
+        Network::new_wcash_regtest(),
+    ] {
+        assert_eq!(network.wcash_nu8_parent_activation_height(), None);
+    }
+}
+
+#[test]
 fn compiled_consensus_profile_is_mutually_exclusive() {
     let zcash = Network::Mainnet;
     let wcash_networks = [

@@ -1012,12 +1012,15 @@ impl NativeMiningSupervisor {
         ) -> Result<NativePreparedJob, MinerError>,
     {
         let retry_deadline = prepared.acquired_at + MAX_PREFETCHED_CHILD_AGE;
-        let parent_rules = ParentCoinbaseRules::for_candidate_height(
+        let parent_rules = ParentCoinbaseRules::for_candidate_height_with_nu8(
             prepared.child.height,
             self.wcash_network
                 .wcash_nu7_parent_activation_height()
                 .map(u32::from),
-        );
+            self.wcash_network
+                .wcash_nu8_parent_activation_height()
+                .map(u32::from),
+        )?;
         let mut retried = false;
         loop {
             prepared.ensure_fresh_at(Instant::now())?;
@@ -2430,7 +2433,7 @@ fn validate_pool_winner_material(
             Ok(block.header.previous_block_hash.0)
         }
         PersistedWinnerBlockKind::Zcash => {
-            use wcash_zec_parent::chain::{
+            use wcash_zec_parent_nu8::chain::{
                 block::Block as ParentBlock,
                 serialization::ZcashDeserializeInto as ParentDeserialize,
             };
@@ -4084,10 +4087,11 @@ pub(crate) fn validate_persisted_winner_block(
         ))
     })?;
     let network = recovered_wcash_network(&block)?;
-    let rules = ParentCoinbaseRules::for_candidate_height(
+    let rules = ParentCoinbaseRules::for_candidate_height_with_nu8(
         expected_height,
         network.wcash_nu7_parent_activation_height().map(u32::from),
-    );
+        network.wcash_nu8_parent_activation_height().map(u32::from),
+    )?;
     proof
         .validate_with_parent_rules(block.hash().0, target, rules)
         .map_err(|error| {
@@ -4105,7 +4109,7 @@ fn validate_persisted_zcash_winner_block(
     expected_hash_display: &str,
     expected_height: u32,
 ) -> Result<[u8; 32], MinerError> {
-    use wcash_zec_parent::chain::{
+    use wcash_zec_parent_nu8::chain::{
         block::Block as ParentBlock,
         serialization::{ZcashDeserializeInto as ParentDeserialize, ZcashSerialize as _},
         work::difficulty::U256 as ParentU256,
@@ -9559,7 +9563,7 @@ pub(crate) mod tests {
 
     #[test]
     fn persisted_nu7_parent_fixtures_bind_metadata_but_unsolved_work_is_rejected() {
-        use wcash_zec_parent::chain::{
+        use wcash_zec_parent_nu8::chain::{
             block::Block as ParentBlock,
             serialization::{ZcashDeserializeInto as ParentDeserialize, ZcashSerialize as _},
             work::difficulty::{CompactDifficulty as ParentCompact, U256 as ParentU256},
@@ -9576,7 +9580,15 @@ pub(crate) mod tests {
             let mut parent: ParentBlock =
                 ParentDeserialize::zcash_deserialize_into(genesis_bytes.as_slice()).unwrap();
             let coinbase_bytes = hex::decode(coinbase_hex.trim()).unwrap();
-            let coinbase = wcash_zec_parent::canonical_nu7_coinbase(&coinbase_bytes).unwrap();
+            let historical_coinbase =
+                wcash_zec_parent::canonical_nu7_coinbase(&coinbase_bytes).unwrap();
+            let coinbase: wcash_zec_parent_nu8::chain::transaction::Transaction =
+                ParentDeserialize::zcash_deserialize_into(coinbase_bytes.as_slice()).unwrap();
+            assert_eq!(coinbase.hash().0, historical_coinbase.hash().0);
+            assert_eq!(
+                coinbase.auth_digest().unwrap().0,
+                historical_coinbase.auth_digest().unwrap().0
+            );
             assert_eq!(
                 u32::from(coinbase.consensus_branch_id()),
                 wcash_zec_parent::NU7_BRANCH_ID

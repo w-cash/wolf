@@ -83,11 +83,21 @@ impl CoinbaseVerifier for ZebraCoinbaseVerifierWithRules {
         // Never retry a rejected legacy encoding with a newer parser: its
         // accepted byte language differs from the frozen production parser.
         // Only the official NU7 domain enters the isolated modern adapter.
-        if self.0 == ParentCoinbaseRules::LegacyAndNu7
+        if self.0.supports_nu7()
             && serialized_coinbase.get(8..12)
                 == Some(wcash_zec_parent::NU7_BRANCH_ID.to_le_bytes().as_slice())
         {
             return verify_nu7_coinbase(serialized_coinbase);
+        }
+        if serialized_coinbase.get(8..12)
+            == Some(wcash_zec_parent_nu8::NU8_BRANCH_ID.to_le_bytes().as_slice())
+        {
+            if !self.0.supports_nu8() {
+                return Err(AuxPowError::UnsupportedParentCoinbaseBranch(
+                    wcash_zec_parent_nu8::NU8_BRANCH_ID,
+                ));
+            }
+            return verify_nu8_coinbase(serialized_coinbase);
         }
         use std::io::Cursor;
 
@@ -178,12 +188,87 @@ fn verify_nu7_coinbase(serialized_coinbase: &[u8]) -> Result<CoinbaseSummary, Au
     ))
 }
 
+#[cfg(feature = "zebra")]
+fn verify_nu8_coinbase(serialized_coinbase: &[u8]) -> Result<CoinbaseSummary, AuxPowError> {
+    use wcash_zec_parent_nu8::{canonical_nu8_coinbase, ParentError};
+
+    let transaction = canonical_nu8_coinbase(serialized_coinbase).map_err(|error| match error {
+        ParentError::NonCanonicalCoinbase => AuxPowError::NonCanonicalParentCoinbase,
+        ParentError::NotCoinbase => AuxPowError::ParentTransactionIsNotCoinbase,
+        ParentError::UnsupportedVersion(version) => {
+            AuxPowError::UnsupportedParentCoinbaseVersion(version)
+        }
+        ParentError::UnsupportedBranch(branch) => {
+            AuxPowError::UnsupportedParentCoinbaseBranch(branch)
+        }
+        ParentError::CoinbaseTooLarge | ParentError::InvalidCoinbase => {
+            AuxPowError::InvalidParentCoinbase
+        }
+    })?;
+    let digest = transaction
+        .auth_digest()
+        .ok_or(AuxPowError::InvalidParentCoinbase)?
+        .0;
+    let inputs = transaction.inputs();
+    let miner_data = inputs
+        .first()
+        .and_then(|input| input.miner_data())
+        .ok_or(AuxPowError::MissingParentCoinbaseMinerData)?
+        .clone();
+    Ok(CoinbaseSummary::new(
+        transaction.hash().0,
+        digest,
+        miner_data,
+    ))
+}
+
 #[cfg(all(test, feature = "zebra"))]
 mod tests {
     use hex::FromHex;
 
     use super::*;
     use crate::PARENT_HEADER_BYTES;
+
+    #[test]
+    fn nu8_coinbases_require_the_separate_policy_and_exact_upstream_digests() {
+        let info: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../wcash-zec-parent-nu8/test-vectors/nu8-coinbase.json"
+        ))
+        .unwrap();
+        for (encoded, info) in [
+            include_str!("../../wcash-zec-parent-nu8/test-vectors/nu8-v5-coinbase.hex"),
+            include_str!("../../wcash-zec-parent-nu8/test-vectors/nu8-v6-coinbase.hex"),
+        ]
+        .into_iter()
+        .zip(info)
+        {
+            let bytes = hex::decode(encoded.trim()).unwrap();
+            for rule in [
+                ParentCoinbaseRules::Legacy,
+                ParentCoinbaseRules::LegacyAndNu7,
+            ] {
+                assert_eq!(
+                    ZebraCoinbaseVerifierWithRules(rule).verify(&bytes),
+                    Err(AuxPowError::UnsupportedParentCoinbaseBranch(0x42e1_3092))
+                );
+            }
+            let summary = ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7AndNu8)
+                .verify(&bytes)
+                .unwrap();
+            assert_eq!(
+                hex::encode(summary.transaction_id()),
+                info["transaction_id_raw"].as_str().unwrap()
+            );
+            assert_eq!(
+                hex::encode(summary.authorizing_data_digest()),
+                info["authorizing_data_digest_raw"].as_str().unwrap()
+            );
+            assert_eq!(
+                hex::encode(summary.miner_data()),
+                info["miner_data"].as_str().unwrap()
+            );
+        }
+    }
 
     fn transparent_coinbase(version: u32, branch_id: u32) -> Vec<u8> {
         // Independent empty-shielded-bundle fixture following the v5/v6 wire
@@ -254,12 +339,16 @@ mod tests {
                     ZebraCoinbaseVerifier.verify(&coinbase),
                     Ok(explicit.clone())
                 );
-                assert_eq!(
-                    ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7)
-                        .verify(&coinbase),
-                    Ok(explicit),
-                    "the new policy must not replace the frozen legacy parser"
-                );
+                for rules in [
+                    ParentCoinbaseRules::LegacyAndNu7,
+                    ParentCoinbaseRules::LegacyAndNu7AndNu8,
+                ] {
+                    assert_eq!(
+                        ZebraCoinbaseVerifierWithRules(rules).verify(&coinbase),
+                        Ok(explicit.clone()),
+                        "expanded policies must not replace the frozen legacy parser"
+                    );
+                }
             }
         }
     }
@@ -295,6 +384,12 @@ mod tests {
             assert!(ZebraCoinbaseVerifier.verify(&bytes).is_err());
             let verifier = ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7);
             let parsed = verifier.verify(&bytes).unwrap();
+            assert_eq!(
+                ZebraCoinbaseVerifierWithRules(ParentCoinbaseRules::LegacyAndNu7AndNu8)
+                    .verify(&bytes),
+                Ok(parsed.clone()),
+                "NU8 activation must retain exact historical NU7 parsing and digests"
+            );
             assert!(parsed.miner_data().starts_with(b"nu7-fixture"));
             let mut trailing = bytes.clone();
             trailing.push(0);

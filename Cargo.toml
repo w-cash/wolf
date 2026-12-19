@@ -15,6 +15,7 @@ members = [
         "wcash-genesis",
         "wcash-zcash-aux",
         "wcash-zec-parent",
+        "wcash-zec-parent-nu8",
         "wcash-merge-miner",
         "wcash-wallet",
 ]
@@ -23,6 +24,7 @@ exclude = [
         "vendor/zcash_protocol",
         "vendor/pczt",
         "vendor/nu7-compat/*",
+        "vendor/nu8-compat/*",
 ]
 
 # Use the edition 2021 dependency resolver in the workspace, to match the crates
@@ -46,6 +48,7 @@ edition = "2021"
 wcash-genesis = { path = "wcash-genesis" }
 wcash-zcash-aux = { path = "wcash-zcash-aux" }
 wcash-zec-parent = { path = "wcash-zec-parent" }
+wcash-zec-parent-nu8 = { path = "wcash-zec-parent-nu8" }
 incrementalmerkletree = { version = "0.8.2", features = ["legacy-api"] }
 orchard = "0.15.0"
 # Used to build Orchard/Ironwood bundles in test helpers; must match orchard's version.
@@ -214,6 +217,19 @@ zcash_script_nu7 = { package = "zcash_script", path = "vendor/nu7-compat/zcash_s
 zcash_transparent_nu7 = { package = "zcash_transparent", path = "vendor/nu7-compat/zcash_transparent" }
 
 zcash_address_nu7 = { package = "zcash_address", path = "vendor/nu7-compat/zcash_address" }
+
+# The NU8 parent closure reuses the authenticated released Bip32 snapshot.
+# Wcash's exact prerelease dependency retains its registry source.
+bip32_nu8 = { package = "bip32", path = "vendor/nu7-compat/bip32" }
+zcash_address_nu8 = { package = "zcash_address", path = "vendor/nu8-compat/zcash_address" }
+zcash_primitives_nu8 = { package = "zcash_primitives", path = "vendor/nu8-compat/zcash_primitives" }
+orchard_nu8 = { package = "orchard", path = "vendor/nu8-compat/orchard" }
+sapling_crypto_nu8 = { package = "sapling-crypto", path = "vendor/nu8-compat/sapling-crypto" }
+
+# Only the official NU8 chain version uses this authenticated source snapshot;
+# the existing git-pinned NU7 chain has a different package version.
+[patch."https://github.com/ZcashFoundation/zebra"]
+zebra_chain_nu8 = { package = "zebra-chain", path = "vendor/nu8-compat/zebra-chain" }
 
 [workspace.metadata.release]
 

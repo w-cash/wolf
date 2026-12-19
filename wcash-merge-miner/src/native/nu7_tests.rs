@@ -2,10 +2,10 @@
 //! headers are deliberately unsolved; these tests do not prove winning delivery.
 
 use hex::ToHex;
-use wcash_zec_parent::address::ToAddress;
-use wcash_zec_parent::chain::{
+use wcash_zec_parent_nu8::address::ToAddress;
+use wcash_zec_parent_nu8::chain::{
     amount::{Amount, NonNegative},
-    parameters::subsidy::{funding_stream_address, funding_stream_values, FundingStreamReceiver},
+    parameters::subsidy::{funding_stream_address, funding_stream_values, lockbox_id},
     transaction::LockTime,
     transparent::{Input, OutPoint, Output, Script},
 };
@@ -16,7 +16,7 @@ const CHILD: [u8; 32] = [0x42; 32];
 const NONCE: u32 = 7;
 const NU7_HEIGHT: u32 = 3_543_405;
 
-fn tx_template(transaction: Transaction, fee: i64) -> TransactionTemplate {
+pub(super) fn tx_template(transaction: Transaction, fee: i64) -> TransactionTemplate {
     TransactionTemplate {
         data: hex::encode(transaction.zcash_serialize_to_vec().unwrap()),
         hash: transaction.hash().encode_hex::<String>(),
@@ -25,7 +25,7 @@ fn tx_template(transaction: Transaction, fee: i64) -> TransactionTemplate {
     }
 }
 
-fn fixture(
+pub(super) fn fixture(
     height: u32,
     reserve: u64,
     fees: &[i64],
@@ -46,11 +46,17 @@ fn fixture(
     let reward = (miner_subsidy(Height(height), &network, subsidy).unwrap() + claimed).unwrap();
     let mut outputs = vec![Output::new(reward, miner_script)];
     for (receiver, value) in funding_stream_values(Height(height), &network, subsidy).unwrap() {
-        if receiver != FundingStreamReceiver::Deferred {
+        if lockbox_id(receiver).is_none() {
             let recipient = funding_stream_address(Height(height), &network, receiver).unwrap();
             outputs.push(Output::new(value, recipient.script()));
         }
     }
+    outputs.extend(
+        network
+            .lockbox_disbursements(Height(height))
+            .into_iter()
+            .map(|(recipient, value)| Output::new(value, recipient.script())),
+    );
     let inputs = vec![Input::Coinbase {
         height: Height(height),
         data: wcash_zcash_aux::miner_data_commitment(CHILD, &[], 0, NONCE)
@@ -125,7 +131,7 @@ fn fixture(
     (template, address)
 }
 
-fn prepare(
+pub(super) fn prepare(
     template: BlockTemplateResponse,
     address: &ZcashAddress,
     rules: ParentCoinbaseRules,
@@ -254,26 +260,29 @@ fn nsm_reissuance_uses_the_exact_parent_reserve_without_a_scheduled_fallback() {
         Network::Mainnet.nsm_reissuance_height(),
         Some(Height(height))
     );
+    // This future reissuance boundary is now in the NU8 parent domain. The
+    // fixture explicitly authorizes that domain; shipped child activation
+    // remains disabled independently of this synthetic template test.
+    assert_eq!(
+        NetworkUpgrade::current(&Network::Mainnet, Height(height)),
+        NetworkUpgrade::Nu8
+    );
+    let parent_rules = ParentCoinbaseRules::LegacyAndNu7AndNu8;
     let mut rewards = Vec::new();
     for reserve in [1_000_000_000_000u64, 2_000_000_000_000] {
         let (template, address) = fixture(height, reserve, &[10_001, 10_001], 6);
-        let prepared = prepare(
-            template.clone(),
-            &address,
-            ParentCoinbaseRules::LegacyAndNu7,
-        )
-        .unwrap();
+        let prepared = prepare(template.clone(), &address, parent_rules).unwrap();
         rewards.push(prepared.parent_reward_zatoshis);
         let mut missing = template.clone();
         missing.parent_context = None;
-        assert!(prepare(missing, &address, ParentCoinbaseRules::LegacyAndNu7).is_err());
+        assert!(prepare(missing, &address, parent_rules).is_err());
         let mut inflated = template;
         inflated
             .parent_context
             .as_mut()
             .unwrap()
             .parent_nsm_value_balance = 3_000_000_000_000;
-        assert!(prepare(inflated, &address, ParentCoinbaseRules::LegacyAndNu7).is_err());
+        assert!(prepare(inflated, &address, parent_rules).is_err());
     }
     assert!(rewards[1] > rewards[0]);
 }

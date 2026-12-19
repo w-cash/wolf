@@ -637,6 +637,23 @@ mod tests {
                     );
                 }
             }
+            let mainnet = zebra_chain::parameters::Network::try_new_wcash_mainnet().unwrap();
+            for height in [91_921, 91_922, 91_923, 91_921] {
+                let rules = ParentCoinbaseRules::for_candidate_height_with_nu8(
+                    height,
+                    mainnet.wcash_nu7_parent_activation_height().map(u32::from),
+                    mainnet.wcash_nu8_parent_activation_height().map(u32::from),
+                )
+                .unwrap();
+                let verified = proof
+                    .validate_with_parent_rules(child, child_target, rules)
+                    .unwrap();
+                assert_eq!(
+                    verified.parent_work().block_hash().into_le_bytes(),
+                    raw("parent_hash_le")
+                );
+                assert_eq!(proof.encode().unwrap(), bytes);
+            }
             assert!(proof.validate(child, child_target).is_err());
             assert!(proof.parent_header().validate_work(child_target).is_ok());
             assert_eq!(

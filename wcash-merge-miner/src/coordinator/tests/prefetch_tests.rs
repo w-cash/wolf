@@ -1,7 +1,7 @@
 use super::*;
 use hex::ToHex;
 
-use wcash_zec_parent::{
+use wcash_zec_parent_nu8::{
     address::ToAddress,
     chain::{
         block::{
@@ -567,7 +567,7 @@ fn parent_retry_template(request: &serde_json::Value, tip: &ParentRetryTip) -> s
         },
         ..Default::default()
     });
-    let height = wcash_zec_parent::chain::block::Height(tip.height + 1);
+    let height = wcash_zec_parent_nu8::chain::block::Height(tip.height + 1);
     let subsidy = parent_block_subsidy(height, &network).unwrap();
     let reward = parent_miner_subsidy(height, &network, subsidy).unwrap();
     let script =
@@ -601,7 +601,7 @@ fn parent_retry_template(request: &serde_json::Value, tip: &ParentRetryTip) -> s
         height,
     );
     let transactions = [Arc::new(coinbase.clone())];
-    let merkle: wcash_zec_parent::chain::block::merkle::Root = transactions.iter().collect();
+    let merkle: wcash_zec_parent_nu8::chain::block::merkle::Root = transactions.iter().collect();
     let auth: AuthDataRoot = transactions.iter().collect();
     let history: ChainHistoryMmrRootHash = [0x22; 32].into();
     let commitment = ChainHistoryBlockTxAuthCommitmentHash::from_commitments(&history, &auth);

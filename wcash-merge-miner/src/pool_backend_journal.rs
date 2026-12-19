@@ -2428,7 +2428,7 @@ fn validate_exact_winner_metadata(
             )
         }
         MergedChain::Zcash => {
-            use wcash_zec_parent::chain::{
+            use wcash_zec_parent_nu8::chain::{
                 block::Block as ParentBlock,
                 serialization::ZcashDeserializeInto as ParentDeserialize,
                 work::difficulty::U256 as ParentU256,
@@ -3667,7 +3667,7 @@ mod tests {
 
     #[test]
     fn nu7_parent_metadata_uses_modern_codec_without_authorizing_unsolved_work() {
-        use wcash_zec_parent::chain::{
+        use wcash_zec_parent_nu8::chain::{
             block::Block as ParentBlock,
             serialization::{ZcashDeserializeInto as ParentDeserialize, ZcashSerialize as _},
             work::difficulty::U256 as ParentU256,
@@ -3683,9 +3683,16 @@ mod tests {
             .unwrap();
             let mut block: ParentBlock =
                 ParentDeserialize::zcash_deserialize_into(historical.as_slice()).unwrap();
-            let coinbase =
-                wcash_zec_parent::canonical_nu7_coinbase(&hex::decode(encoded.trim()).unwrap())
-                    .unwrap();
+            let coinbase_bytes = hex::decode(encoded.trim()).unwrap();
+            let historical_coinbase =
+                wcash_zec_parent::canonical_nu7_coinbase(&coinbase_bytes).unwrap();
+            let coinbase: wcash_zec_parent_nu8::chain::transaction::Transaction =
+                ParentDeserialize::zcash_deserialize_into(coinbase_bytes.as_slice()).unwrap();
+            assert_eq!(coinbase.hash().0, historical_coinbase.hash().0);
+            assert_eq!(
+                coinbase.auth_digest().unwrap().0,
+                historical_coinbase.auth_digest().unwrap().0
+            );
             assert_eq!(
                 u32::from(coinbase.consensus_branch_id()),
                 wcash_zec_parent::NU7_BRANCH_ID

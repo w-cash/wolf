@@ -83,6 +83,8 @@ pub enum AuxPowError {
     UnsupportedParentCoinbaseVersion(u32),
     /// The canonical coinbase's embedded branch is outside the selected rules.
     UnsupportedParentCoinbaseBranch(u32),
+    /// A NU8 child activation is missing its earlier NU7 boundary or precedes it.
+    InvalidParentActivationOrder,
     /// A parsed coinbase did not expose its authenticated miner data.
     MissingParentCoinbaseMinerData,
     /// The explicit parent Merkle index is not the required coinbase slot zero.
@@ -203,6 +205,9 @@ impl fmt::Display for AuxPowError {
                 f,
                 "parent coinbase branch 0x{branch_id:08x} is not allowed by the selected Wcash parent rules"
             ),
+            Self::InvalidParentActivationOrder => {
+                f.write_str("NU8 parent activation must follow an enabled NU7 activation")
+            }
             Self::MissingParentCoinbaseMinerData => {
                 f.write_str("parent coinbase input has no authenticated miner data")
             }
