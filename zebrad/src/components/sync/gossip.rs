@@ -21,7 +21,7 @@ use zebra_network as zn;
 use zebra_state::ChainTipChange;
 
 use crate::{
-    components::sync::{SyncStatus, TIPS_RESPONSE_TIMEOUT},
+    components::sync::{SyncStatus, PEER_GOSSIP_DELAY, TIPS_RESPONSE_TIMEOUT},
     BoxError,
 };
 
