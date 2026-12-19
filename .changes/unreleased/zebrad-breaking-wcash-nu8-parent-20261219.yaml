@@ -1,0 +1,4 @@
+project: zebrad
+kind: breaking
+body: Port the Wcash private parent-template, predecessor-context, block-status and retained-delivery contracts onto Zebra 8.0.1. Keep ordinary NU8 templates unchanged and use the established V6 coinbase carrier for private merged templates; WEC parent-domain activation remains a separate coordinated release.
+time: 2026-12-19T13:00:00Z

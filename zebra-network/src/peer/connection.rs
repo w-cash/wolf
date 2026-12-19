@@ -1758,7 +1758,8 @@ where
 
         // TODO: split response handler into its own method
         match rsp.clone() {
-            Response::Nil => { /* generic success, do nothing */ }
+            Response::Nil | Response::MinedBlockAdvertisement(_) => { /* local outcome, no wire message */
+            }
             Response::CompactBlockTransactions(_) | Response::EarlyBlocks(_) => {
                 error!("inbound service returned a local-only compact relay response");
                 return;
