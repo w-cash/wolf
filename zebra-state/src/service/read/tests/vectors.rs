@@ -697,47 +697,49 @@ async fn block_status_classifies_membership_from_one_snapshot() -> Result<()> {
     let db = &finalized_state.db;
     let finalized_tip = db.tip();
     let old_snapshot = non_finalized_state.clone();
-    let best_block = any_block(old_snapshot.chain_iter(), db, best_hash.into()).unwrap();
-    let side_block = any_block(old_snapshot.chain_iter(), db, side_hash.into()).unwrap();
+    let best_block = any_block(old_snapshot.chain_iter(), db, best_hash.into())?
+        .expect("the best fixture block was committed");
+    let side_block = any_block(old_snapshot.chain_iter(), db, side_hash.into())?
+        .expect("the side fixture block was committed");
     let new_tip = side_block.make_fake_child().set_work(100);
     let new_tip_hash = new_tip.hash();
 
     assert_eq!(
-        block_status(&old_snapshot, db, finalized_tip, best_hash),
+        block_status(&old_snapshot, db, finalized_tip, best_hash)?,
         Some(BlockStatus::BestChain {
             block: best_block.clone(),
             depth: 0,
         })
     );
     assert_eq!(
-        block_status(&old_snapshot, db, finalized_tip, side_hash),
+        block_status(&old_snapshot, db, finalized_tip, side_hash)?,
         Some(BlockStatus::SideChain {
             block: side_block.clone(),
         })
     );
-    assert!(block_status(&old_snapshot, db, finalized_tip, new_tip_hash).is_none());
+    assert!(block_status(&old_snapshot, db, finalized_tip, new_tip_hash)?.is_none());
 
     non_finalized_state.commit_block(new_tip.prepare(), db)?;
     assert_eq!(
-        block_status(&non_finalized_state, db, finalized_tip, side_hash),
+        block_status(&non_finalized_state, db, finalized_tip, side_hash)?,
         Some(BlockStatus::BestChain {
             block: side_block.clone(),
             depth: 1,
         })
     );
     assert!(matches!(
-        block_status(&non_finalized_state, db, finalized_tip, new_tip_hash),
+        block_status(&non_finalized_state, db, finalized_tip, new_tip_hash)?,
         Some(BlockStatus::BestChain { block, depth: 0 }) if block.hash() == new_tip_hash
     ));
     assert_eq!(
-        block_status(&non_finalized_state, db, finalized_tip, best_hash),
+        block_status(&non_finalized_state, db, finalized_tip, best_hash)?,
         Some(BlockStatus::SideChain { block: best_block })
     );
     assert_eq!(
-        block_status(&old_snapshot, db, finalized_tip, side_hash),
+        block_status(&old_snapshot, db, finalized_tip, side_hash)?,
         Some(BlockStatus::SideChain { block: side_block })
     );
-    assert!(block_status(&old_snapshot, db, finalized_tip, new_tip_hash).is_none());
+    assert!(block_status(&old_snapshot, db, finalized_tip, new_tip_hash)?.is_none());
 
     // An older watch snapshot that conflicts with or lags the finalized
     // anchor cannot establish side-chain or best-chain membership.
@@ -749,8 +751,8 @@ async fn block_status_classifies_membership_from_one_snapshot() -> Result<()> {
         (old_tip_height, side_hash),
         (old_tip_height.next().unwrap(), new_tip_hash),
     ] {
-        assert!(block_status(&old_snapshot, db, Some(stale_anchor), best_hash).is_none());
-        assert!(block_status(&old_snapshot, db, Some(stale_anchor), side_hash).is_none());
+        assert!(block_status(&old_snapshot, db, Some(stale_anchor), best_hash)?.is_none());
+        assert!(block_status(&old_snapshot, db, Some(stale_anchor), side_hash)?.is_none());
     }
     Ok(())
 }
@@ -776,16 +778,82 @@ async fn block_status_respects_captured_finalized_prefix() -> Result<()> {
             read_state.db(),
             captured_tip,
             genesis.hash()
-        ),
+        )?,
         Some(BlockStatus::BestChain {
             block: genesis.clone(),
             depth: 0,
         })
     );
     let newer = blocks.get(1).expect("the fixture extends genesis");
-    assert!(read_state.db().block(newer.hash().into()).is_some());
-    assert!(block_status(&empty_snapshot, read_state.db(), captured_tip, newer.hash()).is_none());
-    assert!(block_status(&empty_snapshot, read_state.db(), None, genesis.hash()).is_none());
+    assert!(read_state.db().block(newer.hash().into())?.is_some());
+    assert!(block_status(&empty_snapshot, read_state.db(), captured_tip, newer.hash())?.is_none());
+    assert!(block_status(&empty_snapshot, read_state.db(), None, genesis.hash())?.is_none());
+    Ok(())
+}
+
+/// A known finalized block with an incomplete body is a storage error, not an unknown winner.
+#[tokio::test(flavor = "multi_thread")]
+async fn block_status_propagates_incomplete_finalized_block_errors() -> Result<()> {
+    use crate::{
+        service::{arbitrary::populated_state_with_debug, read::block_status},
+        BlockReadError, NonFinalizedState, TransactionLocation, WriteDisk,
+    };
+
+    let _init_guard = zebra_test::init();
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        let blocks: Vec<Arc<Block>> = zebra_test::vectors::CONTINUOUS_MAINNET_BLOCKS
+            .values()
+            .take(2)
+            .map(|bytes| bytes.zcash_deserialize_into().unwrap())
+            .collect();
+        let block = blocks.last().expect("the fixture extends genesis").clone();
+        let height = block.coinbase_height().unwrap();
+        let (_state, read_state, _, _) = populated_state_with_debug(blocks, &Mainnet, true).await;
+        let db = read_state.db();
+        let finalized_tip = db.tip();
+        let empty_snapshot = NonFinalizedState::new(&Mainnet);
+        assert!(
+            block_status(&empty_snapshot, db, finalized_tip, block.hash())
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            block_status(&empty_snapshot, db, finalized_tip, Hash([0; 32]))
+                .unwrap()
+                .is_none()
+        );
+
+        let mut batch = DiskWriteBatch::new();
+        batch.zs_delete_range(
+            &db.cf_handle("tx_by_loc").unwrap(),
+            TransactionLocation::min_for_height(height),
+            TransactionLocation::min_for_height(height.next().unwrap()),
+        );
+        batch.zs_delete(&db.cf_handle("block_info").unwrap(), height);
+        db.write_batch(batch).unwrap();
+
+        for expected in [
+            BlockReadError::BlockBodyUnavailable { height },
+            BlockReadError::CorruptBlock { height },
+        ] {
+            if matches!(expected, BlockReadError::CorruptBlock { .. }) {
+                let mut batch = DiskWriteBatch::new();
+                batch.zs_delete(&db.cf_handle("block_header_by_height").unwrap(), height);
+                db.write_batch(batch).unwrap();
+            }
+            assert_eq!(
+                block_status(&empty_snapshot, db, finalized_tip, block.hash()).unwrap_err(),
+                expected
+            );
+            let error = read_state
+                .clone()
+                .oneshot(ReadRequest::BlockStatus(block.hash()))
+                .await
+                .unwrap_err();
+            assert_eq!(error.downcast_ref::<BlockReadError>(), Some(&expected));
+        }
+    })
+    .await?;
     Ok(())
 }
 

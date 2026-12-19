@@ -74,44 +74,56 @@ where
 
 /// Returns exact committed membership from one non-finalized snapshot and
 /// a finalized prefix anchored before that snapshot was captured.
+///
+/// Propagates incomplete primary database reads instead of reporting unknown membership.
 pub fn block_status(
     non_finalized_state: &NonFinalizedState,
     db: &ZebraDb,
     finalized_tip: Option<(Height, block::Hash)>,
     hash: block::Hash,
-) -> Option<BlockStatus> {
+) -> Result<Option<BlockStatus>, BlockReadError> {
     let best_chain = non_finalized_state
         .best_chain()
         .filter(|chain| chain_extends_finalized_tip(chain, finalized_tip));
-    let tip_height = best_chain
+    let Some(tip_height) = best_chain
         .map(|chain| chain.non_finalized_tip_height())
-        .or_else(|| finalized_tip.map(|(height, _)| height))?;
+        .or_else(|| finalized_tip.map(|(height, _)| height))
+    else {
+        return Ok(None);
+    };
 
     if let Some(block) = best_chain.and_then(|chain| chain.block(hash.into())) {
-        return Some(BlockStatus::BestChain {
-            block: block.block.clone(),
-            depth: tip_height.0.checked_sub(block.height.0)?,
-        });
+        return Ok(tip_height
+            .0
+            .checked_sub(block.height.0)
+            .map(|depth| BlockStatus::BestChain {
+                block: block.block.clone(),
+                depth,
+            }));
     }
 
     // Finalized blocks cannot change or disappear. Ignore records appended
     // after the captured tip rather than mixing them with an older snapshot.
     if let Some((finalized_height, _)) = finalized_tip {
-        if let Some(block) = db.block(hash.into()) {
-            let height = block.coinbase_height()?;
+        if let Some(block) = db.block(hash.into())? {
+            let Some(height) = block.coinbase_height() else {
+                return Ok(None);
+            };
             if height <= finalized_height {
-                return Some(BlockStatus::BestChain {
-                    block,
-                    depth: tip_height.0.checked_sub(height.0)?,
-                });
+                return Ok(tip_height
+                    .0
+                    .checked_sub(height.0)
+                    .map(|depth| BlockStatus::BestChain { block, depth }));
             }
         }
     }
 
     // If finalization overtook the best snapshot, none of its side-chain
     // classifications can establish current membership. A fresh query retries.
-    best_chain?;
-    non_finalized_state
+    if best_chain.is_none() {
+        return Ok(None);
+    }
+    Ok(non_finalized_state
         .chain_iter()
         .skip(1)
         .filter(|chain| chain_extends_finalized_tip(chain, finalized_tip))
@@ -119,7 +131,7 @@ pub fn block_status(
         .filter(|block| finalized_tip.is_none_or(|(height, _)| block.height > height))
         .map(|block| BlockStatus::SideChain {
             block: block.block.clone(),
-        })
+        }))
 }
 
 /// Checks overlap with the immutable finalized prefix without consulting a

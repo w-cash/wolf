@@ -1934,7 +1934,7 @@ impl Service<ReadRequest> for ReadStateService {
                     &state.db,
                     finalized_tip,
                     hash,
-                )))
+                )?))
             }
 
             ReadRequest::AnyChainBlock(hash_or_height) => Ok(ReadResponse::Block(read::any_block(
