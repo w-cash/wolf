@@ -206,7 +206,10 @@ pub use crate::{
         external::{
             compact, connection_limit_key, Version, VersionMessage, MAX_TX_INV_IN_SENT_MESSAGE,
         },
-        internal::{InventoryResponse, Request, Response},
+        internal::{
+            InventoryResponse, MinedBlockAdvertisement, MinedBlockAdvertisementError, Request,
+            Response,
+        },
     },
 };
 

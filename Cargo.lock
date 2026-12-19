@@ -1138,9 +1138,9 @@ dependencies = [
 
 [[package]]
 name = "ctutils"
-version = "0.4.5"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38d28fb6aa7dd680b3ffd1a3e64e115c177bdba63c0ae7f9cd48129ff05c4fa0"
+checksum = "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
 dependencies = [
  "cmov",
 ]
@@ -6578,6 +6578,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wcash-parent-template"
+version = "0.1.0"
+dependencies = [
+ "blake2b_simd",
+ "ctutils",
+ "hex",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "web-sys"
 version = "0.3.97"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7575,6 +7585,8 @@ dependencies = [
  "tonic-reflection",
  "tower 0.4.13",
  "tracing",
+ "tracing-subscriber",
+ "wcash-parent-template",
  "which",
  "zcash_address",
  "zcash_keys",

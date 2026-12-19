@@ -21,6 +21,13 @@
 
 [Zebra](https://zebra.zfnd.org/) is a Zcash full node written in Rust.
 
+This Wcash-maintained source line starts at official Zebra 8.0.1 and adds the
+private parent-node contracts needed by ZecWec merged mining. It runs Zcash
+consensus and is distinct from a stock Zebra release. The WEC node and pool
+backend remain separate artifacts. See the
+[NU8 parent recovery design](docs/wcash-nu8-parent-recovery.md) for scope,
+validation gaps and the separate WEC activation requirement.
+
 ## Getting Started
 
 You can run Zebra using our [Docker

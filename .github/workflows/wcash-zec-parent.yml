@@ -1,0 +1,54 @@
+name: Wcash NU8 parent compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [zec-parent-v8.0.1]
+  push:
+    branches: [fix/nu8-parent-rpc-20261219]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wcash-nu8-parent-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  focused-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      RAYON_NUM_THREADS: "2"
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: 1.100.0
+          components: rustfmt,clippy
+          cache: false
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang libclang-dev cmake pkg-config protobuf-compiler
+      - uses: taiki-e/install-action@65851e10cd6c377f11a60e600abc07cb08643468 # v2.79.3
+        with:
+          tool: cargo-nextest
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Strict changed-crate lint
+        run: cargo clippy --locked -p wcash-parent-template -p zebra-rpc -p zebra-state -p zebra-network -p zebrad --all-targets -- -D warnings
+      - name: Private RPC and retained delivery qualification
+        # This builds and checks source off production. It does not run a solver,
+        # create a production-ready artifact, or replace full release qualification.
+        run: >-
+          cargo nextest run --locked -p wcash-parent-template -p zebra-rpc
+          -p zebra-state -p zebra-network -p zebrad --lib
+          -E 'test(wcash) | test(nu7) | test(nu8) | test(template) | test(getblockstatus) | test(committed_duplicate) | test(gossip) | test(advert) | test(mined_block)'
