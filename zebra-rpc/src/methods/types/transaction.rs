@@ -13,11 +13,12 @@ use zcash_script::script::Asm;
 use zcash_keys::address::Address;
 use zcash_primitives::transaction::{
     builder::{BuildConfig, Builder, V7CoinbaseConfig},
+    coinbase::MAX_COINBASE_SCRIPT_LEN,
     fees::fixed::FeeRule,
     zip248::{CoinbaseBundle, LockboxId},
 };
 use zcash_protocol::{consensus::BlockHeight, memo::MemoBytes, value::ZatBalance, value::Zatoshis};
-use zcash_transparent::{builder::NoPqKeys, bundle::pq, coinbase::MAX_COINBASE_SCRIPT_LEN};
+use zcash_transparent::{builder::NoPqKeys, bundle::pq};
 use zebra_chain::{
     amount::{self, Amount, NegativeAllowed, NegativeOrZero, NonNegative},
     block::{self, merkle::AUTH_DIGEST_PLACEHOLDER, Height},

@@ -3519,11 +3519,14 @@ where
             .block_with_validated_transactions(&block_bytes)
         {
             Some(block) => Ok(block),
-            None => tokio::task::spawn_blocking(move || {
-                Block::zcash_deserialize_parallel(&mut block_bytes.as_slice())
-            })
-            .await
-            .map_misc_error()?,
+            None => {
+                let decode_bytes = block_bytes.clone();
+                tokio::task::spawn_blocking(move || {
+                    Block::zcash_deserialize_parallel(&mut decode_bytes.as_slice())
+                })
+                .await
+                .map_misc_error()?
+            }
         };
         let block: Block = match block {
             Ok(block) => block,

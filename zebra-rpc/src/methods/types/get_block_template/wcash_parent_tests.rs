@@ -396,7 +396,7 @@ fn nu7_aux_commitment_preserves_shielded_coinbase_and_recomputes_roots() {
     let extended_input = extended_inputs.first().expect("coinbase has one input");
     assert!(
         extended_input.coinbase_script().unwrap().len()
-            <= zcash_transparent::coinbase::MAX_COINBASE_SCRIPT_LEN
+            <= zcash_primitives::transaction::coinbase::MAX_COINBASE_SCRIPT_LEN
     );
     assert!(extended_input
         .miner_data()
