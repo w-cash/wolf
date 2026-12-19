@@ -489,6 +489,7 @@ async fn committed_duplicate_gossip_admission_is_global_and_retryable() {
         router,
         MockSyncStatus::default(),
         Some(sender),
+        vec![],
     );
     let first = handler.clone();
     let second = handler.clone();
@@ -807,7 +808,12 @@ fn nu8_private_coinbase_keeps_legacy_carrier_and_exact_claimable_reward() {
         let subsidy =
             block_subsidy_with_parent_nsm_value_balance(height, &net, parent_nsm).unwrap();
         let fees = (gross_fees - nsm_fee_contribution(height, &net, gross_fees)).unwrap();
-        assert_eq!(private.fee, (-fees).constrain().unwrap());
+        assert_eq!(
+            private.fee,
+            (-fees)
+                .constrain::<zebra_chain::amount::NegativeOrZero>()
+                .unwrap()
+        );
         let miner_reward = (miner_subsidy(height, &net, subsidy).unwrap() + fees).unwrap();
         if height >= activation {
             assert_eq!(private_tx.outputs().len(), 1);

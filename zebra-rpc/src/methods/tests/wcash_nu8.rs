@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use tower::{buffer::Buffer, service_fn, ServiceExt};
+use tower::{service_fn, ServiceExt};
 use zcash_address::{ToAddress, ZcashAddress};
 use zcash_protocol::consensus::NetworkType;
 use zebra_chain::{
@@ -29,7 +29,7 @@ use zebra_chain::{
     value_balance::ValueBalance,
     work::difficulty::{CompactDifficulty, ExpandedDifficulty, U256},
 };
-use zebra_consensus::{block::SemanticBlockVerifier, transaction::BlockTxVerifier, BoxError};
+use zebra_consensus::{router, BoxError};
 use zebra_network::address_book_peers::MockAddressBookPeers;
 use zebra_node_services::mempool;
 use zebra_state::{GetBlockTemplateChainInfo, ReadRequest, ReadResponse};
@@ -55,11 +55,10 @@ use crate::{
 #[derive(Clone, Default)]
 struct Checks {
     proposals: Arc<AtomicUsize>,
-    transactions: Arc<AtomicUsize>,
     contextual: Arc<AtomicUsize>,
 }
 
-fn fixture(precomputed: bool) -> (impl RpcServer + Clone, Checks, GetBlockTemplateChainInfo) {
+async fn fixture(precomputed: bool) -> (impl RpcServer + Clone, Checks, GetBlockTemplateChainInfo) {
     let network = Network::Mainnet;
     let height = NetworkUpgrade::Nu8.activation_height(&network).unwrap();
     let mut pools = ValueBalance::<NonNegative>::zero();
@@ -83,6 +82,14 @@ fn fixture(precomputed: bool) -> (impl RpcServer + Clone, Checks, GetBlockTempla
         let checks = state_checks.clone();
         async move {
             Ok::<_, BoxError>(match request {
+                zebra_state::Request::Tip => {
+                    zebra_state::Response::Tip(Some((parent.tip_height, parent.tip_hash)))
+                }
+                // The synthetic predecessor is not an archived checkpoint. The
+                // production router still initializes its unchanged checkpoint verifier.
+                zebra_state::Request::BestChainBlockHash(_) => {
+                    zebra_state::Response::BlockHash(None)
+                }
                 zebra_state::Request::KnownBlock(_) => zebra_state::Response::KnownBlock(None),
                 zebra_state::Request::CheckBlockProposalValidity(prepared) => {
                     assert_eq!(prepared.block.header.previous_block_hash, parent.tip_hash);
@@ -118,22 +125,31 @@ fn fixture(precomputed: bool) -> (impl RpcServer + Clone, Checks, GetBlockTempla
             })
         }
     });
-    let transactions = Buffer::new(BlockTxVerifier::new(&network, state.clone()), 1);
-    let transaction_checks = checks.transactions.clone();
-    let transactions = service_fn(move |request| {
-        transaction_checks.fetch_add(1, Ordering::SeqCst);
-        transactions.clone().oneshot(request)
-    });
-    let semantic = Buffer::new(SemanticBlockVerifier::new(&network, state, transactions), 1);
+    // Use the existing public test entrypoint to the unchanged production router,
+    // including its real SemanticBlockVerifier and BlockTxVerifier. Test-only
+    // checkpoint routing starts full semantic verification before this NU8 fixture;
+    // no transaction, proposal, or contextual check is disabled.
+    let (router, _mempool_verifier, _background, max_checkpoint) = router::init_test(
+        zebra_consensus::Config {
+            checkpoint_sync: false,
+            ..Default::default()
+        },
+        &network,
+        state,
+    )
+    .await;
+    assert!(
+        max_checkpoint < height,
+        "the proposal must use full semantic verification"
+    );
     let proposal_checks = checks.proposals.clone();
     let verifier = service_fn(move |request| {
-        let zebra_consensus::Request::CheckProposal(block) = request else {
-            panic!("the test must never commit an unsolved proposal")
-        };
+        assert!(
+            matches!(request, zebra_consensus::Request::CheckProposal(_)),
+            "the test must never commit an unsolved proposal"
+        );
         proposal_checks.fetch_add(1, Ordering::SeqCst);
-        semantic
-            .clone()
-            .oneshot(zebra_consensus::block::Request::CheckProposal(block))
+        router.clone().oneshot(request)
     });
     let parent = chain_info.clone();
     let read_state = service_fn(move |request| {
@@ -226,7 +242,7 @@ async fn alternating_nu8_private_and_ordinary_rpc_templates_keep_both_caches_iso
     tokio::time::timeout(Duration::from_secs(30), async {
         for precomputed in [false, true] {
             for private_first in [false, true] {
-                let (rpc, checks, _) = fixture(precomputed);
+                let (rpc, checks, _) = fixture(precomputed).await;
                 if private_first {
                     assert_eq!(
                         template(&rpc, Some(0x42)).await.coinbase_txn.data.as_ref()[..4],
@@ -283,7 +299,7 @@ async fn alternating_nu8_private_and_ordinary_rpc_templates_keep_both_caches_iso
 async fn private_nu8_rpc_template_passes_real_semantic_proposal_and_rejects_invalid_expiry() {
     let _init_guard = zebra_test::init();
     tokio::time::timeout(Duration::from_secs(30), async {
-        let (rpc, checks, chain_info) = fixture(false);
+        let (rpc, checks, chain_info) = fixture(false).await;
         let template = template(&rpc, Some(0x42)).await;
         let proposal = proposal_block_from_template(&template, None, &Network::Mainnet).unwrap();
         let response = rpc
@@ -299,7 +315,6 @@ async fn private_nu8_rpc_template_passes_real_semantic_proposal_and_rejects_inva
             GetBlockTemplateResponse::ProposalMode(BlockProposalResponse::Valid)
         );
         assert_eq!(checks.proposals.load(Ordering::SeqCst), 1);
-        assert_eq!(checks.transactions.load(Ordering::SeqCst), 1);
         assert_eq!(checks.contextual.load(Ordering::SeqCst), 1);
 
         // A well-formed, correctly committed body must still use the real
@@ -316,11 +331,13 @@ async fn private_nu8_rpc_template_passes_real_semantic_proposal_and_rejects_inva
         let header = Arc::make_mut(&mut invalid.header);
         header.merkle_root = invalid.transactions.iter().map(|tx| tx.hash()).collect();
         let auth_root: block::merkle::AuthDataRoot = invalid.transactions.iter().collect();
-        header.commitment_bytes = block::ChainHistoryBlockTxAuthCommitmentHash::from_commitments(
-            &chain_info.chain_history_root.unwrap(),
-            &auth_root,
-        )
-        .into();
+        let commitment_bytes: [u8; 32] =
+            block::ChainHistoryBlockTxAuthCommitmentHash::from_commitments(
+                &chain_info.chain_history_root.unwrap(),
+                &auth_root,
+            )
+            .into();
+        header.commitment_bytes = commitment_bytes.into();
         let rejected = rpc
             .get_block_template(Some(GetBlockTemplateParameters {
                 mode: GetBlockTemplateRequestMode::Proposal,
@@ -333,11 +350,16 @@ async fn private_nu8_rpc_template_passes_real_semantic_proposal_and_rejects_inva
             rejected,
             GetBlockTemplateResponse::ProposalMode(BlockProposalResponse::Rejected(_))
         ));
-        assert!(format!("{rejected:?}")
-            .to_ascii_lowercase()
-            .contains("expiry"));
+        let GetBlockTemplateResponse::ProposalMode(BlockProposalResponse::Rejected(reason)) =
+            rejected
+        else {
+            unreachable!("invalid expiry must be rejected")
+        };
+        assert!(
+            reason.contains("coinbaseexpiryblockheight"),
+            "wrong rejection: {reason}"
+        );
         assert_eq!(checks.proposals.load(Ordering::SeqCst), 2);
-        assert_eq!(checks.transactions.load(Ordering::SeqCst), 2);
         assert_eq!(checks.contextual.load(Ordering::SeqCst), 1);
     })
     .await
