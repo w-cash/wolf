@@ -11,3 +11,4 @@ mod snapshot;
 mod template_updater;
 pub mod utils;
 mod vectors;
+mod wcash_nu8;

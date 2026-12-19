@@ -70,3 +70,19 @@ coverage: parent RPC/state/network compilation, the new NU8 coinbase tests,
 independent full-block proposals and migration/release checks have not run.
 The dedicated Linux workflow uses the upstream-pinned Rust 1.100.0 and runs
 changed-crate lint and focused RPC/template/context/gossip tests off production.
+
+Two additional RPC regressions now exercise the actual boundary rather than
+only constructing templates. Alternating ordinary/private requests, in both
+orders and with the ordinary precomputed cache enabled or disabled, must keep
+ordinary V7 coinbase bytes unchanged while private V6 commitments remain child
+isolated. An actual private NU8 RPC template is also serialized as a complete
+unsolved proposal and passed through the real semantic block and transaction
+verifiers. A correctly recomputed proposal with the wrong coinbase expiry must
+reach those verifiers and fail before the contextual fixture accepts it.
+
+Those tests use a fixed predecessor-state fixture, no selected transactions and
+a transparent recipient. The fixture independently checks exact predecessor,
+NSM pools, subsidy, implicit lockbox deposits, miner fees and value-pool changes;
+it does not substitute for real-state synchronization, selected-V7 integration,
+shielded private payouts or solved-winner qualification. They require the Linux
+execution gate; no full Mac build was run to add them.
