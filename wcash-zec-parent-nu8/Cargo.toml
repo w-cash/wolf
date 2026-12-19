@@ -23,6 +23,8 @@ zcash_note_encryption = { version = "=0.5.1", default-features = false }
 
 [dev-dependencies]
 zec-parent-nu8-chain = { package = "zebra-chain", git = "https://github.com/ZcashFoundation/zebra", rev = "ffb797028f9559fe330ee87f40d23068174cd834", default-features = false, features = ["proptest-impl"] }
+zec-parent-nu8-primitives = { package = "zcash_primitives", version = "=0.32.0", default-features = false }
+rand_core = "=0.10.1"
 hex.workspace = true
 serde_json.workspace = true
 

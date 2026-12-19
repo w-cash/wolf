@@ -18,7 +18,16 @@ pub fn recover_coinbase_payout(
 
     // Reject unsupported consensus branch IDs before reading the already-native
     // librustzcash representation.
-    transaction.network_upgrade()?;
+    let upgrade = transaction.network_upgrade()?;
+    // Match Zebra 8.0.1's transaction::check::coinbase_sapling_outputs_empty:
+    // https://github.com/ZcashFoundation/zebra/blob/ffb797028f9559fe330ee87f40d23068174cd834/zebra-consensus/src/transaction/check.rs
+    // This fails before note recovery; complete parent-proposal validation is
+    // still mandatory. Historical NU7 Sapling recovery remains unchanged.
+    if upgrade >= crate::chain::parameters::NetworkUpgrade::Nu8
+        && transaction.sapling_outputs().next().is_some()
+    {
+        return None;
+    }
     let transaction = &**transaction;
     let mut recovered_value = 0u64;
     let mut matching_output_count = 0usize;
@@ -96,3 +105,6 @@ pub fn recover_coinbase_payout(
 
     Some((recovered_value, matching_output_count))
 }
+
+#[cfg(test)]
+mod tests;

@@ -20,9 +20,9 @@ use wcash_zcash_aux::{
     parent_payout_address_commitment, sha256d_merkle_root, validate_miner_data_commitment,
     ParentBlockHash, ParentCoinbaseRules, Target, MAX_COINBASE_BYTES,
 };
-use wcash_zec_parent::address::unified::Receiver;
-use wcash_zec_parent::chain::transparent;
-use wcash_zec_parent::chain::{
+use wcash_zec_parent_nu8::address::unified::Receiver;
+use wcash_zec_parent_nu8::chain::transparent;
+use wcash_zec_parent_nu8::chain::{
     block::{
         self,
         merkle::{AuthDataRoot, AUTH_DIGEST_PLACEHOLDER},
@@ -43,7 +43,7 @@ use wcash_zec_parent::chain::{
         equihash::Solution,
     },
 };
-use wcash_zec_parent::{NetworkType, ZcashAddress};
+use wcash_zec_parent_nu8::{NetworkType, ZcashAddress};
 
 use crate::{
     diagnostics::{ZecRecipientRole, ZecRecipientTiming, ZecWinnerAttempt},
@@ -154,6 +154,9 @@ mod catchup_tests;
 #[cfg(test)]
 #[path = "native/nu7_tests.rs"]
 mod nu7_tests;
+#[cfg(test)]
+#[path = "native/nu8_tests.rs"]
+mod nu8_tests;
 #[cfg(test)]
 #[path = "native/observability_tests.rs"]
 mod observability_tests;
@@ -519,7 +522,7 @@ impl NativeZcashConfig {
         let expected_address_network = NetworkType::from(expected_parent_network.kind());
         self.expected_parent_payout_address
             .clone()
-            .convert_if_network::<wcash_zec_parent::chain::primitives::Address>(
+            .convert_if_network::<wcash_zec_parent_nu8::chain::primitives::Address>(
                 expected_address_network,
             )
             .map_err(|_| {
@@ -2216,7 +2219,7 @@ impl NativeZcashWinnerSnapshot {
     #[cfg(test)]
     pub(crate) fn from_verified_test_block(bytes: &[u8]) -> Self {
         let parent_proposal: Block = bytes.zcash_deserialize_into().unwrap();
-        let expanded: wcash_zec_parent::chain::work::difficulty::U256 = parent_proposal
+        let expanded: wcash_zec_parent_nu8::chain::work::difficulty::U256 = parent_proposal
             .header
             .difficulty_threshold
             .to_expanded()
@@ -2529,7 +2532,7 @@ impl NativePreparedJob {
             expected_parent_network,
             "parent template coinbase",
         )?;
-        if !matches!(coinbase.inputs().first(), Some(wcash_zec_parent::chain::transparent::Input::Coinbase { height, .. }) if height.0 == template.height)
+        if !matches!(coinbase.inputs().first(), Some(wcash_zec_parent_nu8::chain::transparent::Input::Coinbase { height, .. }) if height.0 == template.height)
         {
             return Err(MinerError::InvalidParentTemplate(
                 "parent coinbase height differs from its template height".to_string(),
@@ -2537,6 +2540,14 @@ impl NativePreparedJob {
         }
         let expected_upgrade =
             NetworkUpgrade::current(expected_parent_network, Height(template.height));
+        if expected_upgrade >= NetworkUpgrade::Nu8
+            && parent_rules != ParentCoinbaseRules::LegacyAndNu7AndNu8
+        {
+            return Err(MinerError::InvalidParentTemplate(
+                "NU8 parent work is not authorized by the candidate Wcash parent-proof rules"
+                    .to_string(),
+            ));
+        }
         if expected_upgrade >= NetworkUpgrade::Nu7 && parent_rules == ParentCoinbaseRules::Legacy {
             return Err(MinerError::InvalidParentTemplate(
                 "NU7 parent work is not authorized by the candidate Wcash parent-proof rules"
@@ -2553,13 +2564,16 @@ impl NativePreparedJob {
         let miner_fees = validate_template_fees(&template, expected_parent_network)?;
         let coinbase_bytes = coinbase.zcash_serialize_to_vec()?;
         let (recovered_parent_payout, matching_parent_outputs) =
-            wcash_zec_parent::recover_coinbase_payout(&coinbase, expected_parent_payout_address)
-                .ok_or_else(|| {
-                    MinerError::InvalidParentTemplate(
-                        "parent coinbase payout outputs do not match the configured address"
-                            .to_string(),
-                    )
-                })?;
+            wcash_zec_parent_nu8::recover_coinbase_payout(
+                &coinbase,
+                expected_parent_payout_address,
+            )
+            .ok_or_else(|| {
+                MinerError::InvalidParentTemplate(
+                    "parent coinbase payout outputs do not match the configured address"
+                        .to_string(),
+                )
+            })?;
         validate_parent_miner_payout_with_context(
             recovered_parent_payout,
             matching_parent_outputs,
@@ -3527,6 +3541,11 @@ fn decode_template_coinbase(template: &TransactionTemplate) -> Result<Transactio
             "coinbasetxn is not a coinbase".to_string(),
         ));
     }
+    if !matches!(coinbase.version(), 5 | 6) {
+        return Err(MinerError::InvalidParentTemplate(
+            "private merged templates require the v5/v6 coinbase carrier".to_string(),
+        ));
+    }
     let declared_hash: TransactionHash = parse_template_hex(&template.hash, "coinbasetxn.hash")?;
     if coinbase.hash() != declared_hash {
         return Err(MinerError::InvalidParentTemplate(
@@ -3579,7 +3598,7 @@ fn validate_independent_parent_payout_template(
         &format!("independent payout template from {endpoint}"),
     )?;
     let (validator_payout, matching_validator_outputs) =
-        wcash_zec_parent::recover_coinbase_payout(
+        wcash_zec_parent_nu8::recover_coinbase_payout(
             &validator_coinbase,
             expected_address,
         )
@@ -3631,7 +3650,7 @@ fn validate_parent_context(
     {
         return Err(MinerError::InvalidParentTemplate("parent context version, predecessor or candidate height does not match the exact template".to_string()));
     }
-    wcash_zec_parent::chain::amount::Amount::<wcash_zec_parent::chain::amount::NonNegative>::try_from(
+    wcash_zec_parent_nu8::chain::amount::Amount::<wcash_zec_parent_nu8::chain::amount::NonNegative>::try_from(
         context.parent_nsm_value_balance,
     )
     .map_err(|_| {
@@ -3646,10 +3665,10 @@ fn validate_template_fees(
     template: &BlockTemplateResponse,
     network: &Network,
 ) -> Result<
-    wcash_zec_parent::chain::amount::Amount<wcash_zec_parent::chain::amount::NonNegative>,
+    wcash_zec_parent_nu8::chain::amount::Amount<wcash_zec_parent_nu8::chain::amount::NonNegative>,
     MinerError,
 > {
-    use wcash_zec_parent::chain::amount::{Amount, NonNegative};
+    use wcash_zec_parent_nu8::chain::amount::{Amount, NonNegative};
     let mut gross = Amount::<NonNegative>::zero();
     for tx in &template.transactions {
         let fee = Amount::<NonNegative>::try_from(tx.fee).map_err(|_| {
@@ -3704,7 +3723,7 @@ fn parent_block_subsidy(
     parent_context: Option<&ParentMiningContext>,
     source: &str,
 ) -> Result<
-    wcash_zec_parent::chain::amount::Amount<wcash_zec_parent::chain::amount::NonNegative>,
+    wcash_zec_parent_nu8::chain::amount::Amount<wcash_zec_parent_nu8::chain::amount::NonNegative>,
     MinerError,
 > {
     if NetworkUpgrade::current(network, height) >= NetworkUpgrade::Nu7 {
@@ -3714,8 +3733,8 @@ fn parent_block_subsidy(
                     .to_string(),
             )
         })?;
-        let reserve = wcash_zec_parent::chain::amount::Amount::<
-            wcash_zec_parent::chain::amount::NonNegative,
+        let reserve = wcash_zec_parent_nu8::chain::amount::Amount::<
+            wcash_zec_parent_nu8::chain::amount::NonNegative,
         >::try_from(context.parent_nsm_value_balance)
         .map_err(|_| {
             MinerError::InvalidParentTemplate(
@@ -3741,8 +3760,8 @@ fn validate_parent_transparent_recipients(
     network: &Network,
     parent_context: Option<&ParentMiningContext>,
 ) -> Result<(), MinerError> {
-    use wcash_zec_parent::chain::parameters::subsidy::{
-        funding_stream_address, funding_stream_values, FundingStreamReceiver,
+    use wcash_zec_parent_nu8::chain::parameters::subsidy::{
+        funding_stream_address, funding_stream_values, lockbox_id,
     };
     let height = Height(height);
     let subsidy = parent_block_subsidy(
@@ -3756,7 +3775,7 @@ fn validate_parent_transparent_recipients(
     for (receiver, value) in funding_stream_values(height, network, subsidy).map_err(|error| {
         MinerError::InvalidParentTemplate(format!("parent funding amounts are invalid: {error}"))
     })? {
-        if receiver == FundingStreamReceiver::Deferred {
+        if lockbox_id(receiver).is_some() {
             continue;
         }
         let recipient = funding_stream_address(height, network, receiver).ok_or_else(|| {
@@ -3807,7 +3826,7 @@ fn validate_parent_miner_payout(
         network,
         source,
         None,
-        wcash_zec_parent::chain::amount::Amount::zero(),
+        wcash_zec_parent_nu8::chain::amount::Amount::zero(),
     )
 }
 
@@ -3818,8 +3837,8 @@ fn validate_parent_miner_payout_with_context(
     network: &Network,
     source: &str,
     parent_context: Option<&ParentMiningContext>,
-    miner_fees: wcash_zec_parent::chain::amount::Amount<
-        wcash_zec_parent::chain::amount::NonNegative,
+    miner_fees: wcash_zec_parent_nu8::chain::amount::Amount<
+        wcash_zec_parent_nu8::chain::amount::NonNegative,
     >,
 ) -> Result<(), MinerError> {
     if matching_output_count == 0 {
@@ -3978,13 +3997,13 @@ pub(crate) mod tests {
 
     use wcash_pool_protocol::ProtocolError;
     use wcash_zcash_aux::{auth_data_merkle_root, PROOF_VERSION};
-    use wcash_zec_parent::address::ToAddress;
-    use wcash_zec_parent::chain::{
+    use wcash_zec_parent_nu8::address::ToAddress;
+    use wcash_zec_parent_nu8::chain::{
         amount::{Amount, NonNegative},
         parameters::NetworkKind,
         transaction::AuthDigest,
     };
-    use wcash_zec_parent::NetworkType;
+    use wcash_zec_parent_nu8::NetworkType;
 
     use super::*;
     use crate::{
@@ -4010,9 +4029,10 @@ pub(crate) mod tests {
             },
         )
         .expect("valid prepared header");
-        let mut parent_proposal = wcash_zec_parent::chain::block::genesis::regtest_genesis_block()
-            .as_ref()
-            .clone();
+        let mut parent_proposal =
+            wcash_zec_parent_nu8::chain::block::genesis::regtest_genesis_block()
+                .as_ref()
+                .clone();
         Arc::make_mut(&mut parent_proposal.header).previous_block_hash = previous;
         (
             NativePreparedJob {
@@ -4035,7 +4055,7 @@ pub(crate) mod tests {
             .expect("valid native job fixture");
         NativePreparedJob {
             job,
-            parent_proposal: wcash_zec_parent::chain::block::genesis::regtest_genesis_block()
+            parent_proposal: wcash_zec_parent_nu8::chain::block::genesis::regtest_genesis_block()
                 .as_ref()
                 .clone(),
             proposal_bytes: Vec::new(),
@@ -4543,7 +4563,7 @@ pub(crate) mod tests {
         submitted_time[0] ^= 1;
         let prepared = NativePreparedJob {
             job,
-            parent_proposal: wcash_zec_parent::chain::block::genesis::regtest_genesis_block()
+            parent_proposal: wcash_zec_parent_nu8::chain::block::genesis::regtest_genesis_block()
                 .as_ref()
                 .clone(),
             proposal_bytes: Vec::new(),
@@ -4609,7 +4629,7 @@ pub(crate) mod tests {
         let expected_tx_root: block::merkle::Root = txids
             .iter()
             .copied()
-            .map(wcash_zec_parent::chain::transaction::Hash)
+            .map(wcash_zec_parent_nu8::chain::transaction::Hash)
             .collect();
         assert_eq!(
             sha256d_merkle_root(txids[0], &tx_branch, 0).expect("valid branch"),
@@ -4988,7 +5008,7 @@ pub(crate) mod tests {
 
     #[test]
     fn parent_coinbase_branch_must_match_the_pinned_schedule() {
-        use wcash_zec_parent::chain::transaction::LockTime;
+        use wcash_zec_parent_nu8::chain::transaction::LockTime;
 
         let network = NativeZcashNetwork::Regtest.consensus_parameters();
         let height = Height(1);

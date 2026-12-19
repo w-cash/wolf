@@ -9,7 +9,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use wcash_zec_parent::address::ToAddress;
+use wcash_zec_parent_nu8::address::ToAddress;
 
 use super::*;
 

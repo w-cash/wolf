@@ -158,7 +158,7 @@ pub(crate) fn canonical_parent_coinbase(
     })
 }
 
-/// Retains the historical decoder while admitting only the explicitly enabled NU7 domain.
+/// Keeps historical decoding separate from the explicitly enabled parent domains.
 pub(crate) fn canonical_parent_coinbase_with_rules(
     serialized_coinbase: &[u8],
     rules: ParentCoinbaseRules,
@@ -167,10 +167,40 @@ pub(crate) fn canonical_parent_coinbase_with_rules(
         .get(8..12)
         .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
         .map(u32::from_le_bytes);
+    if branch == Some(wcash_zec_parent_nu8::NU8_BRANCH_ID) {
+        if rules != ParentCoinbaseRules::LegacyAndNu7AndNu8 {
+            return Err(AuxPowError::UnsupportedParentCoinbaseBranch(
+                wcash_zec_parent_nu8::NU8_BRANCH_ID,
+            )
+            .into());
+        }
+        let transaction = wcash_zec_parent_nu8::canonical_nu8_coinbase(serialized_coinbase)
+            .map_err(|_| AuxPowError::InvalidParentCoinbase)?;
+        let authorizing_data_digest = transaction
+            .auth_digest()
+            .ok_or(AuxPowError::UnsupportedParentCoinbaseVersion(
+                transaction.version(),
+            ))?
+            .0;
+        let miner_data = transaction
+            .inputs()
+            .first()
+            .and_then(|input| input.miner_data())
+            .ok_or(AuxPowError::MissingParentCoinbaseMinerData)?
+            .clone();
+        return Ok(CanonicalCoinbase {
+            transaction_id: transaction.hash().0,
+            authorizing_data_digest,
+            miner_data,
+        });
+    }
     if branch != Some(wcash_zec_parent::NU7_BRANCH_ID) {
         return canonical_parent_coinbase(serialized_coinbase);
     }
-    if rules != ParentCoinbaseRules::LegacyAndNu7 {
+    if !matches!(
+        rules,
+        ParentCoinbaseRules::LegacyAndNu7 | ParentCoinbaseRules::LegacyAndNu7AndNu8
+    ) {
         return Err(
             AuxPowError::UnsupportedParentCoinbaseBranch(wcash_zec_parent::NU7_BRANCH_ID).into(),
         );
